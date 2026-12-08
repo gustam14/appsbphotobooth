@@ -1,5 +1,6 @@
 # Shared hosting (Apache / LiteSpeed): pretty API URLs -> api.php, protect everything else
 RewriteEngine On
+RewriteRule ^lvtest(/.*)?$ index-laravel.php [QSA,L]
 RewriteRule ^api/v1/(.*)$ api.php [QSA,L]
 RewriteRule ^g/(.*)$ api.php [QSA,L]
 RewriteRule ^webhooks/(.*)$ api.php [QSA,L]
