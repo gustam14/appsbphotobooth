@@ -36,6 +36,15 @@ function makeToken(PDO $pdo, string $userId, string $kind, int $mins): string { 
 function useToken(PDO $pdo, string $tok, string $kind): ?array { $st = $pdo->prepare("SELECT * FROM auth_tokens WHERE token_hash=? AND kind=? AND used=0 AND expires_at>?"); $st->execute([sha($tok), $kind, nowUtc()]); $r = $st->fetch(); if (!$r) return null; $pdo->prepare("UPDATE auth_tokens SET used=1 WHERE id=?")->execute([$r['id']]); return $r; }
 function queueJob(PDO $pdo, string $kind, array $payload): void { $pdo->prepare("INSERT INTO jobs (id,kind,payload) VALUES (?,?,?)")->execute([uuid(), $kind, json_encode($payload)]); }
 function mailLog(array $cfg, string $to, string $subject, string $text): void { @file_put_contents(__DIR__ . '/../private/mail-outbox.log', json_encode(['at' => nowUtc(), 'to' => $to, 'subject' => $subject, 'text' => $text]) . "\n", FILE_APPEND); }
+/* Real sending via Resend when a key is configured; otherwise the dev outbox log.
+   Never fails the request: auth flows must not leak whether mail worked. */
+function sendMail(array $cfg, string $to, string $subject, string $text): void {
+  if (empty($cfg['resend_api_key'])) { mailLog($cfg, $to, $subject, $text); return; }
+  $ch = curl_init('https://api.resend.com/emails');
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $cfg['resend_api_key'], 'Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode(['from' => $cfg['mail_from'] ?? 'SB Photobooth <no-reply@sbphotobooth.my.id>', 'to' => $to, 'subject' => $subject, 'text' => $text]), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20]);
+  $resp = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+  if ($code >= 300 || $resp === false) { error_log('sendMail failed: resend_' . $code . ' to ' . $to); mailLog($cfg, $to, $subject . ' [SEND FAILED resend_' . $code . ']', $text); }
+}
 function currentUser(PDO $pdo): ?array { $tok = null; if (!empty($_COOKIE['bc_session'])) $tok = $_COOKIE['bc_session']; elseif (preg_match('/^Bearer (.+)$/', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) $tok = $m[1]; if (!$tok) return null;
   $st = $pdo->prepare("SELECT o.* FROM login_sessions s JOIN operators o ON o.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?"); $st->execute([sha($tok), nowUtc()]); return $st->fetch() ?: null; }
 function currentDevice(PDO $pdo): ?array { if (!preg_match('/^Bearer (.+)$/', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) return null; $st = $pdo->prepare("SELECT * FROM devices WHERE device_token_hash=? AND is_active=1"); $st->execute([sha($m[1])]); return $st->fetch() ?: null; }
@@ -86,10 +95,22 @@ if ($R === 'auth/signup' && $method === 'POST') {
   $email = strtolower($body['email']); $st = $pdo->prepare("SELECT 1 FROM operators WHERE email=?"); $st->execute([$email]); if ($st->fetch()) out(409, ['error' => 'email_in_use']);
   $id = uuid(); $pdo->prepare("INSERT INTO operators (id,email,password_hash) VALUES (?,?,?)")->execute([$id, $email, password_hash($body['password'], PASSWORD_DEFAULT)]);
   $pdo->prepare("INSERT INTO subscriptions (id,owner_id) VALUES (?,?)")->execute([uuid(), $id]);
-  $tok = makeToken($pdo, $id, 'verify', 24 * 60); mailLog($cfg, $email, 'Verify your email', 'token:' . $tok);
+  $tok = makeToken($pdo, $id, 'verify', 24 * 60); $vurl = ($cfg['app_url'] ?? '') . '/api/v1/auth/verify?token=' . $tok;
+  sendMail($cfg, $email, 'Verify your SB Photobooth account', "Welcome to SB Photobooth.\n\nVerify your email address by opening this link (valid 24 hours):\n" . $vurl . "\n\nIf you did not sign up, ignore this email.");
   out(201, ['id' => $id, 'verified' => false] + ($DEV ? ['dev_verify_token' => $tok] : []));
 }
 if ($R === 'auth/verify' && $method === 'POST') { $r = useToken($pdo, $body['token'] ?? '', 'verify'); if (!$r) out(400, ['error' => 'invalid_or_expired_token']); $pdo->prepare("UPDATE operators SET email_verified_at=? WHERE id=?")->execute([nowUtc(), $r['user_id']]); out(200, ['verified' => true]); }
+if ($R === 'auth/verify' && $method === 'GET') { $r = useToken($pdo, $_GET['token'] ?? '', 'verify'); header('Content-Type: text/html; charset=utf-8');
+  if (!$r) { http_response_code(400); exit('<!doctype html><title>Verification failed</title><p style="font-family:sans-serif">This verification link is invalid or has expired. Sign in and request a new one.</p>'); }
+  $pdo->prepare("UPDATE operators SET email_verified_at=? WHERE id=?")->execute([nowUtc(), $r['user_id']]);
+  exit('<!doctype html><title>Email verified</title><p style="font-family:sans-serif">Your email is verified. You can now sign in to SB Photobooth.</p>'); }
+if ($R === 'auth/verify/resend' && $method === 'POST') {
+  if (!rateLimit('verifyresend', 5, 3600)) out(429, ['error' => 'rate_limited']);
+  $st = $pdo->prepare("SELECT * FROM operators WHERE email=?"); $st->execute([strtolower($body['email'] ?? '')]); $u = $st->fetch();
+  if ($u && !$u['email_verified_at']) { $tok = makeToken($pdo, $u['id'], 'verify', 24 * 60); $vurl = ($cfg['app_url'] ?? '') . '/api/v1/auth/verify?token=' . $tok;
+    sendMail($cfg, $u['email'], 'Verify your SB Photobooth account', "Verify your email address by opening this link (valid 24 hours):\n" . $vurl . "\n\nIf you did not sign up, ignore this email."); }
+  out(200, ['ok' => true]); // always 200: no account enumeration
+}
 if ($R === 'auth/login' && $method === 'POST') {
   if (!rateLimit('login', 10, 900)) out(429, ['error' => 'rate_limited']);
   $st = $pdo->prepare("SELECT * FROM operators WHERE email=?"); $st->execute([strtolower($body['email'] ?? '')]); $u = $st->fetch();
@@ -103,7 +124,7 @@ if ($R === 'auth/logout' && $method === 'POST') { if (!empty($_COOKIE['bc_sessio
 if ($R === 'auth/password-reset' && $method === 'POST') {
   if (!rateLimit('pwreset', 5, 3600)) out(429, ['error' => 'rate_limited']);
   $st = $pdo->prepare("SELECT * FROM operators WHERE email=?"); $st->execute([strtolower($body['email'] ?? '')]); $u = $st->fetch();
-  if ($u) { $tok = makeToken($pdo, $u['id'], 'reset', 60); mailLog($cfg, $u['email'], 'Password reset', 'token:' . $tok); if ($DEV) out(200, ['ok' => true, 'dev_reset_token' => $tok]); }
+  if ($u) { $tok = makeToken($pdo, $u['id'], 'reset', 60); sendMail($cfg, $u['email'], 'Reset your SB Photobooth password', "A password reset was requested for your SB Photobooth account.\n\nYour reset token (valid 60 minutes):\n" . $tok . "\n\nIf you did not request this, ignore this email."); if ($DEV) out(200, ['ok' => true, 'dev_reset_token' => $tok]); }
   out(200, ['ok' => true]); // always 200: no account enumeration
 }
 if ($R === 'auth/password-reset/confirm' && $method === 'POST') { $r = useToken($pdo, $body['token'] ?? '', 'reset'); if (!$r || strlen($body['password'] ?? '') < 10) out(400, ['error' => 'invalid_token_or_password']);
