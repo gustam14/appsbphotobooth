@@ -206,7 +206,7 @@ if ($R === 'media/upload' && $method === 'POST') {
   if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0775, true)) out(500, ['error' => 'storage_unavailable']);
   if (!move_uploaded_file($_FILES['file']['tmp_name'], $abs)) out(500, ['error' => 'store_failed']);
   $url = rtrim($cfg['app_url'] ?? '', '/') . '/' . $rel;
-  $pdo->prepare("INSERT INTO captures (id,session_id,owner_id,type,sequence_index,web_url,processing_status) VALUES (?,?,?,'photo',0,?,'ready') ON DUPLICATE KEY UPDATE web_url=VALUES(web_url), processing_status='ready'")
+  $pdo->prepare("INSERT INTO captures (id,session_id,owner_id,type,sequence_index,web_url,processing_status) VALUES (?,?,?,'photo',0,?,'done') ON DUPLICATE KEY UPDATE web_url=VALUES(web_url), processing_status='done'")
       ->execute([$cid, $sid, $ownerId, $url]);
   out(201, ['url' => $url]);
 }
