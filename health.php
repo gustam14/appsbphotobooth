@@ -11,6 +11,7 @@ $out = [
   'config_present' => file_exists($cfgFile),
   'db' => 'not_checked',
 ];
+if ($out['config_present']) { $c = include $cfgFile; $out['storage_backend'] = $c['storage_backend'] ?? 'local'; $out['filejump_configured'] = !empty($c['filejump_token']); }
 if ($out['config_present'] && $out['pdo_mysql']) {
   try {
     $cfg = require $cfgFile;
