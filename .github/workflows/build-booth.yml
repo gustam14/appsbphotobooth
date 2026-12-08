@@ -3,11 +3,10 @@ name: Build booth (.exe)
 # Builds the SB Photobooth Windows app on a Windows runner and stores the
 # self-contained single-file .exe as a workflow artifact.
 on:
-  push:
-    branches: [full]
-    paths:
-      - 'booth/**'
-      - '.github/workflows/build-booth.yml'
+  # Manual only: builds are produced locally and delivered via Google Drive.
+  # Auto-building on every push flooded the operator with failure emails when
+  # uploads landed piecemeal (2026-12-08). Run it from the Actions tab when a
+  # clean Windows-runner verification build is wanted.
   workflow_dispatch:
 
 jobs:
