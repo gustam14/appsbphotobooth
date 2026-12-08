@@ -203,30 +203,42 @@ if ($R === 'media/upload' && $method === 'POST') {
   $ext = $mime === 'image/png' ? 'png' : ($mime === 'image/webp' ? 'webp' : 'jpg');
   $backend = $cfg['storage_backend'] ?? 'local';
   if ($backend === 'filejump') {
-    /* FileJump backend (super-admin storage setting): the file is forwarded to
-       the operator's FileJump account and only passes through this host — it is
-       never stored on the hosting disk. A shareable link becomes the gallery
-       URL. Any failure returns 502 so the booth retries on its next sync; the
-       original file stays on the booth PC either way. */
+    /* FileJump backend (super-admin storage setting), NEW platform API
+       (filejump.com/api, per filejump.com/kb/api-guide): the file is forwarded
+       to the operator's FileJump account — it only passes through this host
+       and is never stored on the hosting disk. Files land in
+       SBPhotobooth/<event>/<session>/ and a public share link becomes the
+       gallery URL. Any failure returns 502 so the booth retries on its next
+       sync; the original file stays on the booth PC either way. */
     $tok = $cfg['filejump_token'] ?? '';
     if (!$tok) out(501, ['error' => 'filejump_not_configured']);
-    $base = rtrim($cfg['filejump_base'] ?? 'https://drive.filejump.com/api/v1', '/');
-    $relPath = 'SBPhotobooth/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
-    $ch = curl_init($base . '/uploads');
-    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120,
-      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json'],
-      CURLOPT_POSTFIELDS => ['file' => new CURLFile($_FILES['file']['tmp_name'], $mime, $cid . '.' . $ext), 'relativePath' => $relPath]]);
-    $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
-    $j = json_decode($resp ?: '', true); $entryId = $j['fileEntry']['id'] ?? null;
-    if ($code !== 201 || !$entryId) { error_log('filejump upload failed: HTTP ' . $code . ' body: ' . substr((string) $resp, 0, 300)); out(502, ['error' => 'filejump_upload_failed']); }
-    $ch = curl_init($base . '/file-entries/' . $entryId . '/shareable-link');
-    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
-      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json', 'Content-Type: application/json'],
-      CURLOPT_POSTFIELDS => json_encode(['allow_download' => true])]);
-    $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
-    $j = json_decode($resp ?: '', true); $hash = $j['link']['hash'] ?? null;
-    if ($code !== 200 || !$hash) { error_log('filejump shareable-link failed: HTTP ' . $code . ' body: ' . substr((string) $resp, 0, 300)); out(502, ['error' => 'filejump_link_failed']); }
-    $url = 'https://filejump.com/sf/' . $hash;
+    $base = rtrim($cfg['filejump_base'] ?? 'https://filejump.com/api', '/');
+    $fj = function (string $method, string $path, $body = null, bool $json = false) use ($base, $tok) {
+      $ch = curl_init($base . $path);
+      $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json']];
+      if ($body !== null) { $o[CURLOPT_POSTFIELDS] = $json ? json_encode($body) : $body; if ($json) $o[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json'; }
+      curl_setopt_array($ch, $o);
+      $r = curl_exec($ch); $c = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+      return [$c, json_decode((string) $r, true), (string) $r];
+    };
+    $fjFolder = function (string $name, ?int $parent) use ($fj) {
+      [, $list] = $fj('GET', '/folders');
+      foreach (($list['data'] ?? []) as $f) if (($f['name'] ?? null) === $name && ($f['parent_id'] ?? null) === $parent) return (int) $f['id'];
+      [$c, $made, $raw] = $fj('POST', '/folders', ['name' => $name, 'parent_id' => $parent], true);
+      $id = $made['data']['id'] ?? null;
+      if (!$id) { error_log('filejump folder failed: HTTP ' . $c . ' body: ' . substr($raw, 0, 300)); out(502, ['error' => 'filejump_folder_failed']); }
+      return (int) $id;
+    };
+    $rootId = $fjFolder('SBPhotobooth', null);
+    $evFolder = $fjFolder($evId, $rootId);
+    $sessFolder = $fjFolder($sid, $evFolder);
+    [$code, $up, $raw] = $fj('POST', '/files/upload', ['file' => new CURLFile($_FILES['file']['tmp_name'], $mime, $cid . '.' . $ext), 'folder_id' => (string) $sessFolder]);
+    $fileId = $up['data']['id'] ?? null;
+    if ($code !== 201 || !$fileId) { error_log('filejump upload failed: HTTP ' . $code . ' body: ' . substr($raw, 0, 300)); out(502, ['error' => 'filejump_upload_failed']); }
+    [$code, $share, $raw] = $fj('POST', '/files/' . $fileId . '/share', ['allow_download' => true], true);
+    $url = $share['data']['url'] ?? null;
+    if ($code !== 200 || !$url) { error_log('filejump share failed: HTTP ' . $code . ' body: ' . substr($raw, 0, 300)); out(502, ['error' => 'filejump_link_failed']); }
   } else {
     $rel = 'media/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
     $abs = __DIR__ . '/' . $rel;
