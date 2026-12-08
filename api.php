@@ -174,15 +174,15 @@ if (preg_match('#^devices/([0-9a-f-]{36})/sync-bundle$#', $R, $m) && $method ===
   $e = $pdo->prepare("SELECT * FROM events WHERE owner_id=? AND status IN ('published','live')"); $e->execute([$ownerId]); $t = $pdo->prepare("SELECT * FROM templates WHERE owner_id IS NULL OR owner_id=?"); $t->execute([$ownerId]);
   out(200, ['events' => $e->fetchAll(), 'templates' => $t->fetchAll()]); }
 
-if ($R === 'sessions/sync' && $method === 'POST') { $accepted = []; $dups = [];
+if ($R === 'sessions/sync' && $method === 'POST') { $accepted = []; $dups = []; $errors = [];
   foreach (($body['sessions'] ?? []) as $s) { if (empty($s['id']) || empty($s['event_id'])) continue;
     $st = $pdo->prepare("SELECT owner_id FROM events WHERE id=?"); $st->execute([$s['event_id']]); if ($st->fetchColumn() !== $ownerId) continue;
     $ex = $pdo->prepare("SELECT 1 FROM booth_sessions WHERE id=?"); $ex->execute([$s['id']]); if ($ex->fetch()) { $dups[] = $s['id']; continue; }
     try { $pdo->prepare("INSERT INTO booth_sessions (id,event_id,device_id,owner_id,mode,status,local_sequence,started_at,completed_at) VALUES (?,?,?,?,?,'completed',?,?,?)")
       ->execute([$s['id'], $s['event_id'], $device ? $device['id'] : ($s['device_id'] ?? null), $ownerId, $s['mode'] ?? 'photo', $s['local_sequence'] ?? 0, $s['started_at'] ?? nowUtc(), $s['completed_at'] ?? nowUtc()]);
       foreach (($s['captures'] ?? []) as $i => $c) $pdo->prepare("INSERT IGNORE INTO captures (id,session_id,owner_id,type,sequence_index,original_url) VALUES (?,?,?,?,?,?)")->execute([$c['id'] ?? uuid(), $s['id'], $ownerId, $c['type'] ?? 'photo', $i, $c['url'] ?? null]);
-      $accepted[] = $s['id']; } catch (Throwable $e) { $dups[] = $s['id']; } }
-  out(200, ['accepted' => $accepted, 'duplicates' => $dups]); }
+      $accepted[] = $s['id']; } catch (Throwable $e) { $errors[] = ['id' => $s['id'], 'error' => 'insert_failed']; error_log('sessions/sync insert failed for ' . $s['id'] . ': ' . $e->getMessage()); } }
+  out(200, ['accepted' => $accepted, 'duplicates' => $dups, 'errors' => $errors]); }
 
 if ($R === 'shares' && $method === 'POST') {
   if (!rateLimit('share', 30, 60)) out(429, ['error' => 'rate_limited']);
@@ -190,6 +190,7 @@ if ($R === 'shares' && $method === 'POST') {
   if ($body['channel'] === 'email' && !isEmail($body['recipient'] ?? '')) out(422, ['error' => 'valid_email_required']);
   $ex = $pdo->prepare("SELECT * FROM shares WHERE idempotency_key=?"); $ex->execute([$body['idempotency_key']]); if ($row = $ex->fetch()) out(200, ['share' => $row, 'duplicate' => true]);
   if (empty($body['session_id'])) out(422, ['error' => 'session_id_required']);
+  $sx = $pdo->prepare("SELECT 1 FROM booth_sessions WHERE id=? AND owner_id=?"); $sx->execute([$body['session_id'], $ownerId]); if (!$sx->fetch()) out(422, ['error' => 'session_not_found']);
   $id = uuid(); $pdo->prepare("INSERT INTO shares (id,idempotency_key,session_id,owner_id,channel,recipient) VALUES (?,?,?,?,?,?)")->execute([$id, $body['idempotency_key'], $body['session_id'], $ownerId, $body['channel'], $body['recipient'] ?? null]);
   if ($body['channel'] === 'email') queueJob($pdo, 'share.email', ['shareId' => $id, 'recipient' => $body['recipient'], 'galleryUrl' => $body['gallery_url'] ?? null]);
   $st = $pdo->prepare("SELECT * FROM shares WHERE id=?"); $st->execute([$id]); out(201, ['share' => $st->fetch()]); }
