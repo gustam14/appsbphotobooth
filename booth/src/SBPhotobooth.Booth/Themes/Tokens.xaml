@@ -19,6 +19,9 @@
   <SolidColorBrush x:Key="BoothTextMuted" Color="{StaticResource BoothTextMutedColor}"/>
   <SolidColorBrush x:Key="BoothAccent" Color="{StaticResource BoothAccentColor}"/>
   <SolidColorBrush x:Key="BoothOnAccent" Color="{StaticResource BoothOnAccentColor}"/>
+  <SolidColorBrush x:Key="BoothBorder" Color="{StaticResource BoothBorderColor}"/>
+  <SolidColorBrush x:Key="BoothDanger" Color="{StaticResource BoothDangerColor}"/>
+  <SolidColorBrush x:Key="BoothSuccess" Color="{StaticResource BoothSuccessColor}"/>
   <sys:Double x:Key="BoothTouchMin">64</sys:Double>
   <sys:Double x:Key="BoothTouchPrimary">88</sys:Double>
   <sys:Double x:Key="BoothTextSm">20</sys:Double>
