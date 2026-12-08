@@ -133,7 +133,8 @@ const DataLayer={
 const Outbox={all:()=>DB.read("bc_outbox",[]),push(type,id){const a=Outbox.all();a.push({id:uid(),type,ref:id,status:"queued",at:new Date().toISOString()});DB.write("bc_outbox",a);renderOutbox()},
   sync(){const a=Outbox.all().map(o=>({...o,status:"sent"}));DB.write("bc_outbox",a);renderOutbox()}};
 /* ===== State ===== */
-let currentEventId=DB.read("bc_current",null), captures=[], stream=null, lastPrintData=null, lastSessionId=null;
+let currentEventId=DB.read("bc_current",null), captures=[], stream=null, lastPrintData=null, lastSessionId=null, pendingRetakeIndex=null;
+function addCapture(data){if(pendingRetakeIndex!==null){captures.splice(pendingRetakeIndex,0,data);pendingRetakeIndex=null}else captures.push(data)}
 const $=id=>document.getElementById(id);
 function currentEvent(){return DataLayer.events().find(e=>e.id===currentEventId)||DataLayer.events().at(-1)||null}
 /* ===== Views ===== */
@@ -154,7 +155,7 @@ function renderWelcome(){const ev=currentEvent();["bWelcome"].forEach(x=>$(x).cl
   if(!ev){$("bNoEvent").classList.remove("hidden");$("startBtn").disabled=true;return}
   $("startBtn").disabled=false;$("bEventName").textContent=ev.name;$("bEventMeta").textContent=ev.date+" · "+ev.photos+" photos";
   $("boothRoot").style.setProperty("--accent",ev.color);}
-$("startBtn").onclick=async()=>{$("bWelcome").classList.add("hidden");$("bCapture").classList.remove("hidden");captures=[];await startCamera()};
+$("startBtn").onclick=async()=>{$("bWelcome").classList.add("hidden");$("bCapture").classList.remove("hidden");captures=[];pendingRetakeIndex=null;$("capStep").textContent="Get ready…";await startCamera()};
 async function startCamera(){try{stream=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:960},audio:false});$("live").srcObject=stream;$("camMsg").textContent=""}
   catch(e){$("camMsg").textContent="We couldn't reach a camera. You can upload photos instead — everything else works the same."}}
 function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -164,11 +165,11 @@ $("shootBtn").onclick=async()=>{const ev=currentEvent();if(!ev)return;if(!stream
   $("shootBtn").disabled=true;const need=ev.photos-captures.length;
   for(let i=0;i<need;i++){$("capStep").textContent=`Photo ${captures.length+1} of ${ev.photos} — get ready…`;
     for(let n=3;n>=1;n--){$("count").textContent=n;await wait(750)}$("count").textContent="";
-    const c=document.createElement("canvas");c.width=960;c.height=720;const x=c.getContext("2d");x.drawImage($("live"),0,0,c.width,c.height);captures.push(c.toDataURL("image/jpeg",.92));await wait(350)}
+    const c=document.createElement("canvas");c.width=960;c.height=720;const x=c.getContext("2d");x.drawImage($("live"),0,0,c.width,c.height);addCapture(c.toDataURL("image/jpeg",.92));await wait(350)}
   $("shootBtn").disabled=false;finishCapture()};
 $("uploadBtn").onclick=()=>$("fileIn").click();
 $("fileIn").onchange=async()=>{const ev=currentEvent();const need=(ev?ev.photos:3)-captures.length;const files=[...$("fileIn").files].slice(0,Math.max(need,0));
-  for(const f of files){captures.push(await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)}))}
+  for(const f of files){addCapture(await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)}))}
   $("fileIn").value="";
   if(ev&&captures.length>=ev.photos)finishCapture();
   else{$("capStep").textContent=`You have ${captures.length} of ${ev?ev.photos:3} photos — add ${(ev?ev.photos:3)-captures.length} more`;}};
@@ -181,11 +182,11 @@ function composePrint(ev,photos){const strip=ev.paper==="strip";const W=strip?60
 }
 function finishCapture(){stopCamera();const ev=currentEvent();$("bCapture").classList.add("hidden");$("bReview").classList.remove("hidden");
   $("reviewThumbs").innerHTML=captures.map((s,i)=>`<div><img src="${s}" alt="Captured photo ${i+1} from this session"><br><button class="cta2" data-retake="${i}" style="min-height:48px;font-size:18px;margin-top:8px">Retake this one</button></div>`).join("");
-  document.querySelectorAll("[data-retake]").forEach(b=>b.onclick=async()=>{captures.splice(+b.dataset.retake,1);lastPrintData=null;
+  document.querySelectorAll("[data-retake]").forEach(b=>b.onclick=async()=>{pendingRetakeIndex=+b.dataset.retake;captures.splice(pendingRetakeIndex,1);lastPrintData=null;
     $("bReview").classList.add("hidden");$("bCapture").classList.remove("hidden");
     $("capStep").textContent="Retake — take or upload a replacement photo";await startCamera()});
   composePrint(ev,captures)}
-$("retakeBtn").onclick=async()=>{captures=[];lastPrintData=null;$("bReview").classList.add("hidden");$("bCapture").classList.remove("hidden");$("capStep").textContent="Get ready…";await startCamera()};
+$("retakeBtn").onclick=async()=>{captures=[];pendingRetakeIndex=null;lastPrintData=null;$("bReview").classList.add("hidden");$("bCapture").classList.remove("hidden");$("capStep").textContent="Get ready…";await startCamera()};
 /* ===== Share S16 ===== */
 $("keepBtn").onclick=()=>{const ev=currentEvent();lastSessionId=uid();DataLayer.syncSessions({id:lastSessionId,eventId:ev.id,photos:captures,print:lastPrintData,at:new Date().toISOString()});
   $("shareEmail").value="";$("emailMsg").textContent="";$("printMsg").textContent="";
