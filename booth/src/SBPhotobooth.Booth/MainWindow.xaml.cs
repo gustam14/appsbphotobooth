@@ -41,12 +41,17 @@ public partial class MainWindow : Window
 
     private EventDto? CurrentEvent => EventPicker.SelectedItem as EventDto;
     private readonly StartView _startView = new();
+    /// <summary>Picker entries after the simulated camera: (device index, display name).</summary>
+    private readonly List<(int Index, string Name)> _webcams = new();
 
     public MainWindow()
     {
         InitializeComponent();
         BuildSettingsMenu();
-        CameraPicker.ItemsSource = new[] { "Simulated Camera (development)", "Webcam — DirectShow (M2)" };
+        var pickerItems = new List<string> { "Simulated Camera (development)" };
+        foreach (var d in DirectShowDevices.Enumerate()) { _webcams.Add((d.Index, d.Name)); pickerItems.Add(d.Name); }
+        if (_webcams.Count == 0) { _webcams.Add((0, "Webcam — DirectShow")); pickerItems.Add("Webcam — DirectShow"); }
+        CameraPicker.ItemsSource = pickerItems;
         CameraPicker.SelectedIndex = 0;
         _startView.ModeChosen += mode => StartSession(mode);
         ViewHost.Content = _startView;
@@ -108,13 +113,16 @@ public partial class MainWindow : Window
 
     private void CameraPicker_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (CameraPicker.SelectedIndex == 1)
+        var sel = CameraPicker.SelectedIndex;
+        if (sel >= 1 && sel - 1 < _webcams.Count)
         {
-            StatusBar.Text = "Webcam (DirectShow) provider lands in M2 with on-hardware testing — using the simulated camera until then.";
-            CameraPicker.SelectedIndex = 0;
+            var (index, name) = _webcams[sel - 1];
+            Services.Camera = new WebcamCameraProvider(index, name);
+            StatusBar.Text = $"Camera active: {name}. If the live view stays black, check the camera is free and plugged in.";
             return;
         }
         Services.Camera = new SimulatedCameraProvider();
+        StatusBar.Text = "Simulated camera active (development).";
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) =>
