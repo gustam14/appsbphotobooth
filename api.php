@@ -218,14 +218,14 @@ if ($R === 'media/upload' && $method === 'POST') {
       CURLOPT_POSTFIELDS => ['file' => new CURLFile($_FILES['file']['tmp_name'], $mime, $cid . '.' . $ext), 'relativePath' => $relPath]]);
     $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
     $j = json_decode($resp ?: '', true); $entryId = $j['fileEntry']['id'] ?? null;
-    if ($code !== 201 || !$entryId) { error_log('filejump upload failed: HTTP ' . $code); out(502, ['error' => 'filejump_upload_failed']); }
+    if ($code !== 201 || !$entryId) { error_log('filejump upload failed: HTTP ' . $code . ' body: ' . substr((string) $resp, 0, 300)); out(502, ['error' => 'filejump_upload_failed']); }
     $ch = curl_init($base . '/file-entries/' . $entryId . '/shareable-link');
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
       CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json', 'Content-Type: application/json'],
       CURLOPT_POSTFIELDS => json_encode(['allow_download' => true])]);
     $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
     $j = json_decode($resp ?: '', true); $hash = $j['link']['hash'] ?? null;
-    if ($code !== 200 || !$hash) { error_log('filejump shareable-link failed: HTTP ' . $code); out(502, ['error' => 'filejump_link_failed']); }
+    if ($code !== 200 || !$hash) { error_log('filejump shareable-link failed: HTTP ' . $code . ' body: ' . substr((string) $resp, 0, 300)); out(502, ['error' => 'filejump_link_failed']); }
     $url = 'https://filejump.com/sf/' . $hash;
   } else {
     $rel = 'media/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
