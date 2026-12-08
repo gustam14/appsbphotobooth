@@ -1,0 +1,23 @@
+<UserControl x:Class="SBPhotobooth.Booth.Views.PairingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BoothBg}" Foreground="{StaticResource BoothText}">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="640" Margin="0,30">
+      <TextBlock Text="Pair this booth" FontSize="{StaticResource BoothTextXl}" FontWeight="Bold" HorizontalAlignment="Center" />
+      <TextBlock TextWrapping="Wrap" FontSize="{StaticResource BoothTextSm}" Foreground="{StaticResource BoothTextMuted}" Margin="0,14,0,0"
+                 Text="1. Tap “Get pairing code” — this booth shows a 6-digit code. 2. In the SB Photobooth dashboard (operator account), claim the code: the dashboard shows this device's ID and token once. 3. Paste both below and tap Connect. (A no-typing poll flow is on the M2 list — the API needs one more endpoint.)" />
+      <Button Content="Get pairing code" Style="{StaticResource PrimaryButton}" Margin="0,26,0,0" Click="GetCode_Click" />
+      <TextBlock x:Name="CodeText" FontSize="72" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,16,0,0" Text="" />
+      <TextBlock Text="Device ID (from the dashboard)" FontSize="18" Foreground="{StaticResource BoothTextMuted}" Margin="0,22,0,6" />
+      <TextBox x:Name="DeviceIdBox" Style="{StaticResource BoothTextBox}" />
+      <TextBlock Text="Device token (shown once in the dashboard)" FontSize="18" Foreground="{StaticResource BoothTextMuted}" Margin="0,16,0,6" />
+      <TextBox x:Name="DeviceTokenBox" Style="{StaticResource BoothTextBox}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,28,0,0">
+        <Button Content="Connect" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="Connect_Click" />
+        <Button Content="Back" Style="{StaticResource GhostButton}" Click="Back_Click" />
+      </StackPanel>
+      <TextBlock x:Name="Msg" FontSize="17" Foreground="{StaticResource BoothTextMuted}" HorizontalAlignment="Center" Margin="0,18,0,0" TextWrapping="Wrap" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

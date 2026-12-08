@@ -1,0 +1,19 @@
+<UserControl x:Class="SBPhotobooth.Booth.Views.ReviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BoothBg}" Foreground="{StaticResource BoothText}">
+  <Grid Margin="28">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TextBlock Grid.Row="0" Text="Looking good?" FontSize="{StaticResource BoothTextXl}" FontWeight="Bold" HorizontalAlignment="Center" />
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,24">
+      <StackPanel x:Name="Thumbs" Orientation="Horizontal" HorizontalAlignment="Center" />
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+      <Button Content="Keep these — continue" Style="{StaticResource PrimaryButton}" Click="Keep_Click" />
+    </StackPanel>
+  </Grid>
+</UserControl>

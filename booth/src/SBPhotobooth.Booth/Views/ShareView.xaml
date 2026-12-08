@@ -1,0 +1,21 @@
+<UserControl x:Class="SBPhotobooth.Booth.Views.ShareView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BoothBg}" Foreground="{StaticResource BoothText}">
+  <Grid Margin="28">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="720">
+      <TextBlock Text="Get your photo" FontSize="{StaticResource BoothTextXl}" FontWeight="Bold" HorizontalAlignment="Center" />
+      <Image x:Name="Hero" Height="300" Margin="0,22" Stretch="Uniform" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <Button Content="Print it" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="Print_Click" />
+        <StackPanel Width="340">
+          <TextBlock Text="Email it to me" FontSize="{StaticResource BoothTextSm}" Margin="0,0,0,8" />
+          <TextBox x:Name="EmailBox" Style="{StaticResource BoothTextBox}" />
+          <Button Content="Send email" Style="{StaticResource GhostButton}" Margin="0,10,0,0" Click="Email_Click" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock x:Name="Msg" FontSize="17" Foreground="{StaticResource BoothTextMuted}" HorizontalAlignment="Center" Margin="0,20,0,0" TextWrapping="Wrap" />
+      <Button Content="Done — back to start" Style="{StaticResource GhostButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="Done_Click" />
+    </StackPanel>
+  </Grid>
+</UserControl>

@@ -1,0 +1,23 @@
+<UserControl x:Class="SBPhotobooth.Booth.Views.StartView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BoothBg}" Foreground="{StaticResource BoothText}">
+  <Grid>
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock x:Name="EventName" Text="No event loaded" FontSize="{StaticResource BoothTextDisplay}" FontWeight="Bold" HorizontalAlignment="Center" />
+      <TextBlock x:Name="EventMeta" Text="Pair this booth and sync an event to begin." FontSize="{StaticResource BoothTextBase}"
+                 Foreground="{StaticResource BoothTextMuted}" HorizontalAlignment="Center" Margin="0,10,0,44" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <Button Content="Photo" Style="{StaticResource ModeButton}" Margin="14" Click="Mode_Click" Tag="Photo" />
+        <Button Content="GIF" Style="{StaticResource ModeButton}" Margin="14" Click="Mode_Click" Tag="GIF" Opacity="0.45" />
+        <Button Content="Boomerang" Style="{StaticResource ModeButton}" Margin="14" Click="Mode_Click" Tag="Boomerang" Opacity="0.45" FontSize="24" />
+        <Button Content="Video" Style="{StaticResource ModeButton}" Margin="14" Click="Mode_Click" Tag="Video" Opacity="0.45" />
+        <Button Content="360" Style="{StaticResource ModeButton}" Margin="14" Click="Mode_Click" Tag="360" Opacity="0.45" />
+      </StackPanel>
+      <TextBlock Text="GIF / Boomerang / Video / 360 arrive in M2–M3. Photo is fully wired in this build."
+                 FontSize="16" Foreground="{StaticResource BoothTextMuted}" HorizontalAlignment="Center" Margin="0,26,0,0" />
+      <TextBlock x:Name="SimNote" Text="SIMULATED CAMERA" FontSize="15" FontWeight="Bold"
+                 Foreground="{StaticResource BoothDanger}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+    </StackPanel>
+  </Grid>
+</UserControl>
