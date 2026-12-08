@@ -26,7 +26,7 @@ input,select{width:100%;min-height:40px;border:1px solid var(--border-input);bor
 .hidden{display:none!important}
 /* Booth surface */
 .booth-wrap{background:#0b0d12;border-radius:var(--radius-lg);overflow:hidden}
-.booth{padding:32px;text-align:center;min-height:560px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+.booth{padding:32px;text-align:center;min-height:560px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:var(--text)}
 .booth h1{font-size:48px;line-height:56px;margin:0} .booth p{font-size:24px;color:var(--text-muted);margin:0}
 .cta{min-height:88px;min-width:280px;font-size:32px;font-weight:600;border-radius:var(--radius-lg);padding:0 48px}
 .cta2{min-height:64px;font-size:24px;padding:0 32px}
@@ -86,7 +86,7 @@ table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:8px;bord
     <h1 style="font-size:32px">How do they look?</h1><div class="thumbs" id="reviewThumbs"></div>
     <img id="printImg" alt="Your finished print layout">
     <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:16px">
-      <button class="cta2" id="retakeBtn">Retake</button><button class="cta2 primary" id="keepBtn">Looks good — continue</button></div>
+      <button class="cta2" id="retakeBtn">Start over</button><button class="cta2 primary" id="keepBtn">Looks good — continue</button></div>
   </div>
   <div id="bShare" class="hidden">
     <h1 style="font-size:32px">Get your photo</h1>
@@ -161,14 +161,17 @@ function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=
 /* ===== Capture S11 ===== */
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 $("shootBtn").onclick=async()=>{const ev=currentEvent();if(!ev)return;if(!stream){$("camMsg").textContent="No live camera — use Upload photos, or allow camera access and try again.";return}
-  $("shootBtn").disabled=true;
-  for(let i=0;i<ev.photos;i++){$("capStep").textContent=`Photo ${i+1} of ${ev.photos} — get ready…`;
+  $("shootBtn").disabled=true;const need=ev.photos-captures.length;
+  for(let i=0;i<need;i++){$("capStep").textContent=`Photo ${captures.length+1} of ${ev.photos} — get ready…`;
     for(let n=3;n>=1;n--){$("count").textContent=n;await wait(750)}$("count").textContent="";
     const c=document.createElement("canvas");c.width=960;c.height=720;const x=c.getContext("2d");x.drawImage($("live"),0,0,c.width,c.height);captures.push(c.toDataURL("image/jpeg",.92));await wait(350)}
   $("shootBtn").disabled=false;finishCapture()};
 $("uploadBtn").onclick=()=>$("fileIn").click();
-$("fileIn").onchange=async()=>{const ev=currentEvent();const files=[...$("fileIn").files].slice(0,ev?ev.photos:3);
-  for(const f of files){captures.push(await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)}))} if(captures.length)finishCapture()};
+$("fileIn").onchange=async()=>{const ev=currentEvent();const need=(ev?ev.photos:3)-captures.length;const files=[...$("fileIn").files].slice(0,Math.max(need,0));
+  for(const f of files){captures.push(await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);rd.readAsDataURL(f)}))}
+  $("fileIn").value="";
+  if(ev&&captures.length>=ev.photos)finishCapture();
+  else{$("capStep").textContent=`You have ${captures.length} of ${ev?ev.photos:3} photos — add ${(ev?ev.photos:3)-captures.length} more`;}};
 /* ===== Template compose S03 v1 + Review S14 ===== */
 function composePrint(ev,photos){const strip=ev.paper==="strip";const W=strip?600:1200,H=1800;const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
   x.fillStyle="#ffffff";x.fillRect(0,0,W,H);x.fillStyle=ev.color;x.fillRect(0,0,W,150);
@@ -177,10 +180,15 @@ function composePrint(ev,photos){const strip=ev.paper==="strip";const W=strip?60
   photos.forEach((src,i)=>{const img=new Image();img.src=src;img.onload=()=>{x.drawImage(img,40,top+i*(ph+gap),W-80,ph);if(i===photos.length-1){x.fillStyle="#14171c";x.font="500 36px Inter, sans-serif";x.fillText(ev.date+"  ·  Scan the QR in the booth to download",W/2,H-55);lastPrintData=c.toDataURL("image/png");$("printImg").src=lastPrintData}}});
 }
 function finishCapture(){stopCamera();const ev=currentEvent();$("bCapture").classList.add("hidden");$("bReview").classList.remove("hidden");
-  $("reviewThumbs").innerHTML=captures.map(s=>`<img src="${s}" alt="Captured photo from this session">`).join("");composePrint(ev,captures)}
-$("retakeBtn").onclick=()=>{$("bReview").classList.add("hidden");$("bWelcome").classList.remove("hidden");renderWelcome()};
+  $("reviewThumbs").innerHTML=captures.map((s,i)=>`<div><img src="${s}" alt="Captured photo ${i+1} from this session"><br><button class="cta2" data-retake="${i}" style="min-height:48px;font-size:18px;margin-top:8px">Retake this one</button></div>`).join("");
+  document.querySelectorAll("[data-retake]").forEach(b=>b.onclick=async()=>{captures.splice(+b.dataset.retake,1);lastPrintData=null;
+    $("bReview").classList.add("hidden");$("bCapture").classList.remove("hidden");
+    $("capStep").textContent="Retake — take or upload a replacement photo";await startCamera()});
+  composePrint(ev,captures)}
+$("retakeBtn").onclick=async()=>{captures=[];lastPrintData=null;$("bReview").classList.add("hidden");$("bCapture").classList.remove("hidden");$("capStep").textContent="Get ready…";await startCamera()};
 /* ===== Share S16 ===== */
 $("keepBtn").onclick=()=>{const ev=currentEvent();lastSessionId=uid();DataLayer.syncSessions({id:lastSessionId,eventId:ev.id,photos:captures,print:lastPrintData,at:new Date().toISOString()});
+  $("shareEmail").value="";$("emailMsg").textContent="";$("printMsg").textContent="";
   $("bReview").classList.add("hidden");$("bShare").classList.remove("hidden");$("qr").innerHTML="";try{new QRCode($("qr"),{text:location.href.split("#")[0]+"#gallery/"+lastSessionId,width:180,height:180})}catch(e){$("qr").textContent="Gallery code: "+lastSessionId}};
 $("printBtn").onclick=()=>{const ev=currentEvent();const job={id:uid(),sessionId:lastSessionId,event:ev.name,paper:ev.paper,status:"queued"};DataLayer.queuePrintJob(job);
   $("printArea").innerHTML=`<img src="${lastPrintData}" style="width:100%">`;setTimeout(()=>{job.status="done";const a=DataLayer.prints().map(p=>p.id===job.id?job:p);DB.write("bc_prints",a);$("printMsg").textContent="Sent to the printer. In the Windows booth this goes to the print spooler (S17/S20).";window.print()},50)};
