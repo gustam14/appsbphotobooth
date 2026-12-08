@@ -19,6 +19,18 @@ db.MarkSynced(new[] { sess.Id });
 Check("LocalDb mark synced", db.UnsyncedSessions().Count == 0);
 db.SetKv("k", "v");
 Check("LocalDb kv", db.GetKv("k") == "v");
+var caps = db.GetCaptures(sess.Id);
+Check("LocalDb captures round-trip (ids + paths)", caps.Count == 2 && caps[0].Path == "a.jpg" && caps.All(c => c.Id.Length == 36));
+Check("LocalDb AllCaptures", db.AllCaptures().Count == 2);
+using (var bmp = new SkiaSharp.SKBitmap(2400, 1600))
+{
+    bmp.Erase(SkiaSharp.SKColors.SteelBlue);
+    using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+    using var enc = img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 95);
+    var web = WebCopy.Make(enc.ToArray());
+    using var chk = SkiaSharp.SKBitmap.Decode(web);
+    Check("WebCopy downscales to <=1600px JPEG", chk != null && chk.Width == 1600 && web[0] == 0xFF && web[1] == 0xD8);
+}
 
 using var cam = new SimulatedCameraProvider();
 await cam.StartLiveViewAsync(CancellationToken.None);
