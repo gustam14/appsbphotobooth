@@ -149,8 +149,7 @@ public partial class MainWindow : Window
         var ev = CurrentEvent;
         if (ev == null) { StatusBar.Text = "Pick or sync an event first (pair the booth, then Sync)."; return; }
         if (mode != "Photo") { StatusBar.Text = $"{mode} mode lands in M2/M3 — Photo is the wired mode in this build."; return; }
-        var capture = new CaptureView(ev);
-        capture.Finished += session =>
+        void ShowReview(LocalSession session)
         {
             var review = new ReviewView(session);
             review.Done += s =>
@@ -159,8 +158,18 @@ public partial class MainWindow : Window
                 share.Done += () => { ViewHost.Content = _startView; _ = RefreshSyncStatus(); };
                 ViewHost.Content = share;
             };
+            review.RetakeRequested += (s, slot) =>
+            {
+                var retakeCapture = new CaptureView(ev);
+                retakeCapture.RetakeFinished += s2 => ShowReview(s2);
+                retakeCapture.Cancelled += () => ShowReview(s);
+                retakeCapture.BeginRetake(s, slot);
+                ViewHost.Content = retakeCapture;
+            };
             ViewHost.Content = review;
-        };
+        }
+        var capture = new CaptureView(ev);
+        capture.Finished += ShowReview;
         capture.Cancelled += () => ViewHost.Content = _startView;
         ViewHost.Content = capture;
     }
