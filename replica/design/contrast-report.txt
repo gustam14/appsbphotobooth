@@ -1,0 +1,22 @@
+  AAA   17.96:1  text                     on bg                   
+  AAA   16.76:1  text                     on surface              
+  AA     6.89:1  text-muted               on bg                   
+  AA     6.43:1  text-muted               on surface              
+  AA     6.67:1  on-accent                on accent               
+  AA     6.67:1  accent                   on bg                   
+  AA     6.57:1  danger                   on bg                   
+  AA     6.57:1  on-danger                on danger               
+  AA     5.95:1  success                  on bg                   
+  AA     5.93:1  warning                  on bg                   
+  PASS   4.06:1  border-input             on bg                   ui
+  AAA   19.43:1  booth-text               on booth-bg             large
+  AAA   17.23:1  booth-text               on booth-surface        large
+  AAA   11.79:1  booth-text-muted         on booth-bg             
+  AAA   10.45:1  booth-text-muted         on booth-surface        
+  AAA    7.41:1  booth-on-accent          on booth-accent         large
+  AAA    7.41:1  booth-accent             on booth-bg             large
+  AAA    8.51:1  booth-danger             on booth-bg             large
+  AAA   12.22:1  booth-success            on booth-bg             large
+  PASS   4.84:1  booth-border             on booth-bg             ui
+
+  20 pairs, 0 failing AA
