@@ -62,6 +62,14 @@ public sealed class DeviceCodeDto
 }
 
 /// <summary>Local booth session record (SQLite booth_sessions mirror).</summary>
+public sealed class LocalCapture
+{
+    public string Id { get; set; } = "";
+    public string SessionId { get; set; } = "";
+    public string Path { get; set; } = "";
+    public int SequenceIndex { get; set; }
+}
+
 public sealed class LocalSession
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();

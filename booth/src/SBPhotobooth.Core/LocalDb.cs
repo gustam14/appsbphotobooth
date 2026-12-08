@@ -87,6 +87,25 @@ public sealed class LocalDb
         return list;
     }
 
+    public List<LocalCapture> GetCaptures(string sessionId)
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id,path,sequence_index FROM captures WHERE session_id=$s ORDER BY sequence_index";
+        cmd.Parameters.AddWithValue("$s", sessionId);
+        using var r = cmd.ExecuteReader(); var list = new List<LocalCapture>();
+        while (r.Read()) list.Add(new LocalCapture { Id = r.GetString(0), SessionId = sessionId, Path = r.GetString(1), SequenceIndex = r.GetInt32(2) });
+        return list;
+    }
+
+    public List<LocalCapture> AllCaptures()
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id,session_id,path,sequence_index FROM captures ORDER BY session_id, sequence_index";
+        using var r = cmd.ExecuteReader(); var list = new List<LocalCapture>();
+        while (r.Read()) list.Add(new LocalCapture { Id = r.GetString(0), SessionId = r.GetString(1), Path = r.GetString(2), SequenceIndex = r.GetInt32(3) });
+        return list;
+    }
+
     public void MarkSynced(IEnumerable<string> sessionIds)
     {
         using var c = Open(); using var tx = c.BeginTransaction();

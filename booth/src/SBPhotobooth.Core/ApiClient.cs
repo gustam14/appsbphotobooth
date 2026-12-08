@@ -55,6 +55,23 @@ public sealed class ApiClient
     public Task<SyncResultDto> SyncSessionsAsync(IEnumerable<SessionSyncDto> sessions) =>
         Send<SyncResultDto>(Req(HttpMethod.Post, "sessions/sync", new { sessions = sessions.ToList() }));
 
+    /// <summary>Upload the web copy of one capture (multipart). The server stores it
+    /// under media/<event>/<session>/ and points the gallery at it; the original
+    /// file never leaves the booth PC. Returns the public URL.</summary>
+    public async Task<string> UploadMediaAsync(string sessionId, string captureId, byte[] jpeg)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(sessionId), "session_id");
+        form.Add(new StringContent(captureId), "capture_id");
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "file", captureId + ".jpg");
+        var req = Req(HttpMethod.Post, "media/upload");
+        req.Content = form;
+        var res = await Send<MediaUploadDto>(req);
+        return res.Url;
+    }
+
     /// <summary>Create a share (email/qr). Idempotency key makes offline retries safe.</summary>
     public async Task<bool> CreateShareAsync(string sessionId, string channel, string? recipient, string idempotencyKey)
     {
@@ -62,6 +79,11 @@ public sealed class ApiClient
             new { session_id = sessionId, channel, recipient, idempotency_key = idempotencyKey }));
         return res.IsSuccessStatusCode; // 201 created or 200 duplicate — both fine
     }
+}
+
+public sealed class MediaUploadDto
+{
+    [System.Text.Json.Serialization.JsonPropertyName("url")] public string Url { get; set; } = "";
 }
 
 public sealed class ApiException : Exception
