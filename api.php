@@ -184,6 +184,33 @@ if ($R === 'sessions/sync' && $method === 'POST') { $accepted = []; $dups = []; 
       $accepted[] = $s['id']; } catch (Throwable $e) { $errors[] = ['id' => $s['id'], 'error' => 'insert_failed']; error_log('sessions/sync insert failed for ' . $s['id'] . ': ' . $e->getMessage()); } }
   out(200, ['accepted' => $accepted, 'duplicates' => $dups, 'errors' => $errors]); }
 
+/* Media upload: the booth posts a web copy of one capture (multipart form:
+   session_id, capture_id, file). The original stays on the booth PC; only the
+   web copy lives on the hosting, under media/<event>/<session>/. The capture
+   row is upserted so sessions synced before media upload existed still get
+   their photos into the gallery. Storage backend is local disk for now; the
+   super-admin storage settings (FileJump / Google Drive) will swap the
+   store step behind this same endpoint. */
+if ($R === 'media/upload' && $method === 'POST') {
+  $sid = $_POST['session_id'] ?? ''; $cid = $_POST['capture_id'] ?? '';
+  if (!preg_match('/^[0-9a-f-]{36}$/', $sid) || !preg_match('/^[0-9a-f-]{36}$/', $cid)) out(422, ['error' => 'session_and_capture_id_required']);
+  if (empty($_FILES['file']) || ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) out(422, ['error' => 'file_required']);
+  if ($_FILES['file']['size'] > 12 * 1024 * 1024) out(413, ['error' => 'file_too_large_max_12mb']);
+  $finfo = new finfo(FILEINFO_MIME_TYPE); $mime = $finfo->file($_FILES['file']['tmp_name']);
+  if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) out(422, ['error' => 'image_only']);
+  $sx = $pdo->prepare("SELECT event_id FROM booth_sessions WHERE id=? AND owner_id=?"); $sx->execute([$sid, $ownerId]); $evId = $sx->fetchColumn();
+  if (!$evId) out(422, ['error' => 'session_not_found']);
+  $ext = $mime === 'image/png' ? 'png' : ($mime === 'image/webp' ? 'webp' : 'jpg');
+  $rel = 'media/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
+  $abs = __DIR__ . '/' . $rel;
+  if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0775, true)) out(500, ['error' => 'storage_unavailable']);
+  if (!move_uploaded_file($_FILES['file']['tmp_name'], $abs)) out(500, ['error' => 'store_failed']);
+  $url = rtrim($cfg['app_url'] ?? '', '/') . '/' . $rel;
+  $pdo->prepare("INSERT INTO captures (id,session_id,owner_id,type,sequence_index,web_url,processing_status) VALUES (?,?,?,'photo',0,?,'ready') ON DUPLICATE KEY UPDATE web_url=VALUES(web_url), processing_status='ready'")
+      ->execute([$cid, $sid, $ownerId, $url]);
+  out(201, ['url' => $url]);
+}
+
 if ($R === 'shares' && $method === 'POST') {
   if (!rateLimit('share', 30, 60)) out(429, ['error' => 'rate_limited']);
   if (empty($body['idempotency_key']) || !in_array($body['channel'] ?? '', ['email', 'sms', 'qr', 'whatsapp'], true)) out(422, ['error' => 'idempotency_key_and_valid_channel_required']);
