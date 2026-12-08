@@ -8,7 +8,10 @@
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <TextBlock Grid.Row="0" Text="Looking good?" FontSize="{StaticResource BoothTextXl}" FontWeight="Bold" HorizontalAlignment="Center" />
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Looking good?" FontSize="{StaticResource BoothTextXl}" FontWeight="Bold" HorizontalAlignment="Center" />
+      <TextBlock x:Name="StatusText" Text="" FontSize="{StaticResource BoothTextBase}" Foreground="{StaticResource BoothTextMuted}" HorizontalAlignment="Center" Margin="0,6,0,0" />
+    </StackPanel>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,24">
       <StackPanel x:Name="Thumbs" Orientation="Horizontal" HorizontalAlignment="Center" />
     </ScrollViewer>
