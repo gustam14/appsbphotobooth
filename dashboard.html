@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SB Photobooth — Operator Dashboard</title>
+<style>
+  :root{--bg:#f6f7f9;--surface:#fff;--text:#14181f;--muted:#5b6472;--border:#d9dee6;--accent:#2563eb;--danger:#c62f3b;--ok:#1e7d46;--radius:10px}
+  *{box-sizing:border-box} body{margin:0;font:15px/1.45 -apple-system,"Segoe UI",Inter,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border)}
+  header b{font-size:17px} header .sp{flex:1} .muted{color:var(--muted)} .small{font-size:13px}
+  main{max-width:980px;margin:0 auto;padding:20px}
+  nav{display:flex;gap:8px;margin-bottom:16px}
+  nav button{padding:0 16px} button{height:40px;padding:0 14px;border:1px solid var(--border);background:var(--surface);border-radius:8px;cursor:pointer;font-size:14px}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff} button.danger{color:var(--danger)} button:disabled{opacity:.5;cursor:default}
+  nav button.on{background:var(--text);color:#fff;border-color:var(--text)}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .grow{flex:1}
+  input,select{height:40px;padding:0 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:#fff}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  .pill{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--border)} .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.off{color:var(--muted)}
+  .err{color:var(--danger)} .ok{color:var(--ok)} code{background:#eef1f5;padding:2px 6px;border-radius:6px;word-break:break-all}
+  #login{max-width:380px;margin:60px auto} table{width:100%;border-collapse:collapse} td,th{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;font-size:14px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div id="login" class="card hidden">
+  <h2 style="margin-top:0">Operator sign in</h2>
+  <label>Email</label><input id="li-email" type="email" style="width:100%">
+  <label>Password</label><input id="li-pass" type="password" style="width:100%">
+  <p id="li-err" class="err small"></p>
+  <button class="primary" id="li-go" style="width:100%">Sign in</button>
+</div>
+
+<div id="app" class="hidden">
+  <header><b>SB Photobooth</b><span class="muted small">Operator Dashboard</span><span class="sp"></span>
+    <span id="who" class="small muted"></span><button id="logout">Sign out</button></header>
+  <main>
+    <nav>
+      <button data-tab="events" class="on">Events</button>
+      <button data-tab="devices">Devices</button>
+      <button data-tab="storage">Storage · Super Admin</button>
+    </nav>
+
+    <section id="tab-events">
+      <div class="card">
+        <div class="row"><b class="grow">New event</b></div>
+        <label>Name</label><input id="ev-name" style="width:100%" placeholder="e.g. Wedding of A & B">
+        <div class="row">
+          <div><label>Photos per session</label><input id="ev-count" type="number" value="3" min="1" max="8" style="width:90px"></div>
+          <div><label>Paper</label><select id="ev-paper"><option value="4x6">4 × 6</option><option value="2x6">2 × 6 strip</option></select></div>
+        </div>
+        <p id="ev-err" class="err small"></p>
+        <button class="primary" id="ev-create">Create event</button>
+      </div>
+      <div id="ev-list"></div>
+    </section>
+
+    <section id="tab-devices" class="hidden">
+      <div class="card">
+        <b>Pair a new booth</b>
+        <p class="small muted">On the booth PC, open Pair This Booth to get a 6-digit code, then enter it here. The device token is shown <b>once</b> — paste it into the booth right away.</p>
+        <div class="row"><input id="dv-code" placeholder="6-digit code" maxlength="6" style="width:130px"><input id="dv-name" placeholder="Booth name" class="grow"><button class="primary" id="dv-claim">Claim device</button></div>
+        <p id="dv-out" class="small"></p>
+      </div>
+      <div class="card"><b>Your devices</b><div id="dv-list" style="margin-top:8px"></div></div>
+    </section>
+
+    <section id="tab-storage" class="hidden">
+      <div class="card">
+        <b>Photo storage</b>
+        <p class="small muted">Where gallery photos are stored. FileJump keeps photos off the hosting disk; the booth app is unaffected by this switch.</p>
+        <label>Storage backend</label>
+        <select id="st-backend"><option value="local">Hosting disk (local)</option><option value="filejump">FileJump</option></select>
+        <p class="small" id="st-fj-status"></p>
+        <label>FileJump API token (write-only — leave empty to keep the current one)</label>
+        <input id="st-token" type="password" style="width:100%" placeholder="Personal Access Token from filejump.com/settings/api">
+        <label>FileJump API base</label>
+        <input id="st-base" style="width:100%">
+        <p id="st-msg" class="small"></p>
+        <button class="primary" id="st-save">Save storage settings</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const API = '/api/v1';
+const $ = id => document.getElementById(id);
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, { credentials: 'include', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, ...opts });
+  let d = null; try { d = await r.json(); } catch (e) {}
+  return { status: r.status, d };
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- auth ---------- */
+async function boot() {
+  const me = await api('/me');
+  if (me.status === 200 && me.d) { $('who').textContent = me.d.email || ''; $('login').classList.add('hidden'); $('app').classList.remove('hidden'); loadEvents(); loadDevices(); loadStorage(); }
+  else { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
+}
+$('li-go').onclick = async () => {
+  $('li-err').textContent = '';
+  const r = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: $('li-email').value.trim(), password: $('li-pass').value }) });
+  if (r.status === 200) boot(); else $('li-err').textContent = (r.d && r.d.error) || 'Sign-in failed';
+};
+$('logout').onclick = async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); };
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  ['events','devices','storage'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+});
+
+/* ---------- events ---------- */
+async function loadEvents() {
+  const r = await api('/events');
+  const list = (r.d && (r.d.events || r.d)) || [];
+  $('ev-list').innerHTML = list.map(e => {
+    const g = e.gallery_slug ? `<a href="/g/${esc(e.gallery_slug)}" target="_blank">gallery JSON</a>` : (e.status === 'published' ? '<span class="muted">published</span>' : '<span class="muted">not published</span>');
+    return `<div class="card"><div class="row"><b class="grow">${esc(e.name)}</b>
+      <span class="pill ${e.status === 'published' ? 'ok' : 'off'}">${esc(e.status)}</span>
+      <span class="small muted">${g}</span>
+      ${e.status !== 'published' ? `<button data-publish="${e.id}">Publish</button>` : ''}</div></div>`;
+  }).join('') || '<p class="muted">No events yet.</p>';
+  document.querySelectorAll('[data-publish]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const r = await api('/events/' + b.dataset.publish + '/publish', { method: 'POST' });
+    if (r.d && r.d.gallery && r.d.gallery.slug) alert('Published. Gallery: ' + location.origin + '/g/' + r.d.gallery.slug);
+    loadEvents();
+  });
+}
+$('ev-create').onclick = async () => {
+  $('ev-err').textContent = '';
+  const name = $('ev-name').value.trim(); if (!name) { $('ev-err').textContent = 'Name is required'; return; }
+  const r = await api('/events', { method: 'POST', body: JSON.stringify({ name, branding: { photoCount: +$('ev-count').value || 3, paper: $('ev-paper').value } }) });
+  if (r.status === 201 || r.status === 200) { $('ev-name').value = ''; loadEvents(); } else $('ev-err').textContent = (r.d && r.d.error) || 'Create failed';
+};
+
+/* ---------- devices ---------- */
+async function loadDevices() {
+  const r = await api('/devices');
+  const list = (r.d && r.d.devices) || [];
+  $('dv-list').innerHTML = list.length ? `<table><tr><th>Name</th><th>Status</th><th>Last seen</th><th></th></tr>${list.map(d =>
+    `<tr><td>${esc(d.name)}</td><td>${+d.is_active ? '<span class="pill ok">active</span>' : '<span class="pill off">inactive</span>'}</td><td class="muted">${esc(d.last_seen_at || '—')}</td>
+     <td>${+d.is_active ? `<button class="danger" data-deact="${d.id}">Deactivate</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">No devices yet.</p>';
+  document.querySelectorAll('[data-deact]').forEach(b => b.onclick = async () => {
+    if (!confirm('Deactivate this device? The booth will stop syncing until it is paired again.')) return;
+    await api('/devices/' + b.dataset.deact, { method: 'DELETE' }); loadDevices();
+  });
+}
+$('dv-claim').onclick = async () => {
+  $('dv-out').textContent = '';
+  const r = await api('/devices', { method: 'POST', body: JSON.stringify({ code: $('dv-code').value.trim(), name: $('dv-name').value.trim() || 'booth' }) });
+  if (r.status === 201 && r.d.device_token) $('dv-out').innerHTML = 'Device claimed. Paste this into the booth now (shown once):<br><code>' + esc(r.d.device_id) + '</code><br><code>' + esc(r.d.device_token) + '</code>';
+  else $('dv-out').innerHTML = '<span class="err">' + esc((r.d && r.d.error) || 'Claim failed') + '</span>';
+  loadDevices();
+};
+
+/* ---------- storage ---------- */
+async function loadStorage() {
+  const r = await api('/admin/settings');
+  if (r.status !== 200) { $('st-fj-status').textContent = 'Settings unavailable.'; return; }
+  $('st-backend').value = r.d.storage_backend; $('st-base').value = r.d.filejump_base;
+  $('st-fj-status').innerHTML = r.d.filejump_configured ? '<span class="ok">FileJump token is configured.</span>' : '<span class="err">No FileJump token configured yet.</span>';
+}
+$('st-save').onclick = async () => {
+  const body = { storage_backend: $('st-backend').value, filejump_base: $('st-base').value.trim() };
+  if ($('st-token').value.trim()) body.filejump_token = $('st-token').value.trim();
+  const r = await api('/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+  $('st-msg').innerHTML = r.status === 200 ? '<span class="ok">Saved.</span>' : '<span class="err">' + esc((r.d && r.d.error) || 'Save failed') + '</span>';
+  $('st-token').value = ''; loadStorage();
+};
+boot();
+</script>
+</body>
+</html>

@@ -201,7 +201,9 @@ if ($R === 'media/upload' && $method === 'POST') {
   $sx = $pdo->prepare("SELECT event_id FROM booth_sessions WHERE id=? AND owner_id=?"); $sx->execute([$sid, $ownerId]); $evId = $sx->fetchColumn();
   if (!$evId) out(422, ['error' => 'session_not_found']);
   $ext = $mime === 'image/png' ? 'png' : ($mime === 'image/webp' ? 'webp' : 'jpg');
-  $backend = $cfg['storage_backend'] ?? 'local';
+  $stg = [];
+  try { foreach ($pdo->query("SELECT `key`,`value` FROM settings") as $r) $stg[$r['key']] = $r['value']; } catch (Throwable $e) { /* settings table not created yet: config only */ }
+  $backend = $stg['storage_backend'] ?? $cfg['storage_backend'] ?? 'local';
   if ($backend === 'filejump') {
     /* FileJump backend (super-admin storage setting), NEW platform API
        (filejump.com/api, per filejump.com/kb/api-guide): the file is forwarded
@@ -210,9 +212,9 @@ if ($R === 'media/upload' && $method === 'POST') {
        SBPhotobooth/<event>/<session>/ and a public share link becomes the
        gallery URL. Any failure returns 502 so the booth retries on its next
        sync; the original file stays on the booth PC either way. */
-    $tok = $cfg['filejump_token'] ?? '';
+    $tok = $stg['filejump_token'] ?? $cfg['filejump_token'] ?? '';
     if (!$tok) out(501, ['error' => 'filejump_not_configured']);
-    $base = rtrim($cfg['filejump_base'] ?? 'https://filejump.com/api', '/');
+    $base = rtrim($stg['filejump_base'] ?? $cfg['filejump_base'] ?? 'https://filejump.com/api', '/');
     $fj = function (string $method, string $path, $body = null, bool $json = false) use ($base, $tok) {
       $ch = curl_init($base . $path);
       $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_CUSTOMREQUEST => $method,
@@ -250,6 +252,30 @@ if ($R === 'media/upload' && $method === 'POST') {
       ->execute([$cid, $sid, $ownerId, $url]);
   out(201, ['url' => $url]);
 }
+
+/* ===== devices (operator only) ===== */
+if ($R === 'devices' && $method === 'GET') { if (!$user) out(403, ['error' => 'operator_only']);
+  $st = $pdo->prepare("SELECT id,name,is_active,last_seen_at,created_at FROM devices WHERE owner_id=? ORDER BY created_at"); $st->execute([$ownerId]); out(200, ['devices' => $st->fetchAll()]); }
+if (preg_match('#^devices/([0-9a-f-]{36})$#', $R, $m) && $method === 'DELETE') { if (!$user) out(403, ['error' => 'operator_only']);
+  $pdo->prepare("UPDATE devices SET is_active=0 WHERE id=? AND owner_id=?")->execute([$m[1], $ownerId]); out(200, ['deactivated' => true]); }
+
+/* ===== super-admin settings (operator only) =====
+   Storage backend + FileJump token live in the settings table and override
+   private/config.php. The token is write-only: GET reports only whether one
+   is set, never its value. */
+if ($R === 'admin/settings' && $method === 'GET') { if (!$user) out(403, ['error' => 'operator_only']);
+  $stg = [];
+  try { foreach ($pdo->query("SELECT `key`,`value` FROM settings") as $r) $stg[$r['key']] = $r['value']; } catch (Throwable $e) {}
+  out(200, ['storage_backend' => $stg['storage_backend'] ?? $cfg['storage_backend'] ?? 'local',
+            'filejump_configured' => !empty($stg['filejump_token'] ?? $cfg['filejump_token'] ?? ''),
+            'filejump_base' => $stg['filejump_base'] ?? $cfg['filejump_base'] ?? 'https://filejump.com/api']); }
+if ($R === 'admin/settings' && $method === 'PUT') { if (!$user) out(403, ['error' => 'operator_only']);
+  try { $pdo->query("SELECT 1 FROM settings LIMIT 1"); } catch (Throwable $e) { out(501, ['error' => 'settings_table_missing']); }
+  $up = $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)");
+  if (isset($body['storage_backend'])) { if (!in_array($body['storage_backend'], ['local', 'filejump'], true)) out(422, ['error' => 'bad_backend']); $up->execute(['storage_backend', $body['storage_backend']]); }
+  if (!empty($body['filejump_token'])) $up->execute(['filejump_token', $body['filejump_token']]);
+  if (isset($body['filejump_base']) && preg_match('#^https://#', $body['filejump_base'])) $up->execute(['filejump_base', rtrim($body['filejump_base'], '/')]);
+  out(200, ['saved' => true]); }
 
 if ($R === 'shares' && $method === 'POST') {
   if (!rateLimit('share', 30, 60)) out(429, ['error' => 'rate_limited']);
