@@ -117,10 +117,10 @@ if ($R === 'auth/login' && $method === 'POST') {
   if (!$u || !password_verify($body['password'] ?? '', $u['password_hash'])) out(401, ['error' => 'invalid_credentials']);
   if (!$u['email_verified_at']) out(403, ['error' => 'email_not_verified']);
   $tok = bin2hex(random_bytes(32)); $pdo->prepare("INSERT INTO login_sessions (id,user_id,token_hash,expires_at) VALUES (?,?,?,?)")->execute([uuid(), $u['id'], sha($tok), gmdate('Y-m-d H:i:s.v', time() + 30 * 86400)]);
-  setcookie('bc_session', $tok, ['httponly' => true, 'path' => '/', 'samesite' => 'Lax', 'max-age' => 2592000, 'secure' => !$DEV]);
+  setcookie('bc_session', $tok, ['httponly' => true, 'path' => '/', 'samesite' => 'Lax', 'expires' => time() + 2592000, 'secure' => !$DEV]);
   out(200, ['id' => $u['id'], 'email' => $u['email']]);
 }
-if ($R === 'auth/logout' && $method === 'POST') { if (!empty($_COOKIE['bc_session'])) $pdo->prepare("DELETE FROM login_sessions WHERE token_hash=?")->execute([sha($_COOKIE['bc_session'])]); setcookie('bc_session', '', ['path' => '/', 'max-age' => 0]); out(200, ['ok' => true]); }
+if ($R === 'auth/logout' && $method === 'POST') { if (!empty($_COOKIE['bc_session'])) $pdo->prepare("DELETE FROM login_sessions WHERE token_hash=?")->execute([sha($_COOKIE['bc_session'])]); setcookie('bc_session', '', ['path' => '/', 'expires' => time() - 3600]); out(200, ['ok' => true]); }
 if ($R === 'auth/password-reset' && $method === 'POST') {
   if (!rateLimit('pwreset', 5, 3600)) out(429, ['error' => 'rate_limited']);
   $st = $pdo->prepare("SELECT * FROM operators WHERE email=?"); $st->execute([strtolower($body['email'] ?? '')]); $u = $st->fetch();
