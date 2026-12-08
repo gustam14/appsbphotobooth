@@ -201,11 +201,39 @@ if ($R === 'media/upload' && $method === 'POST') {
   $sx = $pdo->prepare("SELECT event_id FROM booth_sessions WHERE id=? AND owner_id=?"); $sx->execute([$sid, $ownerId]); $evId = $sx->fetchColumn();
   if (!$evId) out(422, ['error' => 'session_not_found']);
   $ext = $mime === 'image/png' ? 'png' : ($mime === 'image/webp' ? 'webp' : 'jpg');
-  $rel = 'media/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
-  $abs = __DIR__ . '/' . $rel;
-  if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0775, true)) out(500, ['error' => 'storage_unavailable']);
-  if (!move_uploaded_file($_FILES['file']['tmp_name'], $abs)) out(500, ['error' => 'store_failed']);
-  $url = rtrim($cfg['app_url'] ?? '', '/') . '/' . $rel;
+  $backend = $cfg['storage_backend'] ?? 'local';
+  if ($backend === 'filejump') {
+    /* FileJump backend (super-admin storage setting): the file is forwarded to
+       the operator's FileJump account and only passes through this host — it is
+       never stored on the hosting disk. A shareable link becomes the gallery
+       URL. Any failure returns 502 so the booth retries on its next sync; the
+       original file stays on the booth PC either way. */
+    $tok = $cfg['filejump_token'] ?? '';
+    if (!$tok) out(501, ['error' => 'filejump_not_configured']);
+    $base = rtrim($cfg['filejump_base'] ?? 'https://drive.filejump.com/api/v1', '/');
+    $relPath = 'SBPhotobooth/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
+    $ch = curl_init($base . '/uploads');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120,
+      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json'],
+      CURLOPT_POSTFIELDS => ['file' => new CURLFile($_FILES['file']['tmp_name'], $mime, $cid . '.' . $ext), 'relativePath' => $relPath]]);
+    $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+    $j = json_decode($resp ?: '', true); $entryId = $j['fileEntry']['id'] ?? null;
+    if ($code !== 201 || !$entryId) { error_log('filejump upload failed: HTTP ' . $code); out(502, ['error' => 'filejump_upload_failed']); }
+    $ch = curl_init($base . '/file-entries/' . $entryId . '/shareable-link');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Accept: application/json', 'Content-Type: application/json'],
+      CURLOPT_POSTFIELDS => json_encode(['allow_download' => true])]);
+    $resp = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+    $j = json_decode($resp ?: '', true); $hash = $j['link']['hash'] ?? null;
+    if ($code !== 200 || !$hash) { error_log('filejump shareable-link failed: HTTP ' . $code); out(502, ['error' => 'filejump_link_failed']); }
+    $url = 'https://filejump.com/sf/' . $hash;
+  } else {
+    $rel = 'media/' . $evId . '/' . $sid . '/' . $cid . '.' . $ext;
+    $abs = __DIR__ . '/' . $rel;
+    if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0775, true)) out(500, ['error' => 'storage_unavailable']);
+    if (!move_uploaded_file($_FILES['file']['tmp_name'], $abs)) out(500, ['error' => 'store_failed']);
+    $url = rtrim($cfg['app_url'] ?? '', '/') . '/' . $rel;
+  }
   $pdo->prepare("INSERT INTO captures (id,session_id,owner_id,type,sequence_index,web_url,processing_status) VALUES (?,?,?,'photo',0,?,'done') ON DUPLICATE KEY UPDATE web_url=VALUES(web_url), processing_status='done'")
       ->execute([$cid, $sid, $ownerId, $url]);
   out(201, ['url' => $url]);
