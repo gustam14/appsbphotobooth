@@ -6,7 +6,7 @@ declare(strict_types=1);
 header('content-type: text/plain');
 set_time_limit(0);
 $key = $_GET['key'] ?? '';
-if (!hash_equals('tpf6CAVem58jQnkMS983HWDtIOBX6Ey', (string) $key)) { http_response_code(403); exit("forbidden\n"); }
+if (!hash_equals('APYOr0866XmjxEOUxyasdv74GV3MEEEE', (string) $key)) { http_response_code(403); exit("forbidden\n"); }
 $root = dirname(__DIR__); // domains/app.sbphotobooth.my.id
 $app = $root . '/laravel';
 $zipFile = __DIR__ . '/sb-laravel.zip';
