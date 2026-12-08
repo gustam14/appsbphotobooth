@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         var pickerItems = new List<string> { "Simulated Camera (development)" };
         foreach (var d in DirectShowDevices.Enumerate()) { _webcams.Add((d.Index, d.Name)); pickerItems.Add(d.Name); }
         if (_webcams.Count == 0) { _webcams.Add((0, "Webcam — DirectShow")); pickerItems.Add("Webcam — DirectShow"); }
+        pickerItems.Add("Canon DSLR (EDSDK)");
         CameraPicker.ItemsSource = pickerItems;
         CameraPicker.SelectedIndex = 0;
         _startView.ModeChosen += mode => StartSession(mode);
@@ -114,6 +115,18 @@ public partial class MainWindow : Window
     private void CameraPicker_Changed(object sender, SelectionChangedEventArgs e)
     {
         var sel = CameraPicker.SelectedIndex;
+        if (sel == 1 + _webcams.Count) // Canon DSLR (EDSDK) entry sits after the webcams
+        {
+            if (!CanonCameraProvider.BridgeAvailable())
+            {
+                StatusBar.Text = "Canon bridge not found: copy EDSDKbridge.dll and EDSDK.dll next to SBPhotobooth.exe, then pick Canon again.";
+                CameraPicker.SelectedIndex = 0;
+                return;
+            }
+            Services.Camera = new CanonCameraProvider();
+            StatusBar.Text = "Canon DSLR (EDSDK) active. Close EOS Utility / EOS Webcam Utility first if the camera will not open.";
+            return;
+        }
         if (sel >= 1 && sel - 1 < _webcams.Count)
         {
             var (index, name) = _webcams[sel - 1];
