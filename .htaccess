@@ -1,10 +1,16 @@
-# Shared hosting (Apache / LiteSpeed): pretty API URLs -> api.php, protect everything else
+# SB Photobooth on shared hosting (Apache / LiteSpeed).
+# The Laravel app lives in ../laravel; index.php is its front controller.
 RewriteEngine On
-RewriteRule ^lvtest(/.*)?$ index-laravel.php [QSA,L]
-RewriteRule ^api/v1/(.*)$ api.php [QSA,L]
-RewriteRule ^g/(.*)$ api.php [QSA,L]
-RewriteRule ^webhooks/(.*)$ api.php [QSA,L]
-# Never serve config, logs or the database from the web
+# API, public galleries and webhooks go to Laravel
+RewriteRule ^api/v1/(.*)$ index.php [QSA,L]
+RewriteRule ^g/(.*)$ index.php [QSA,L]
+RewriteRule ^webhooks/(.*)$ index.php [QSA,L]
+# Existing static files (dashboard.html, health.php, cron.php, ...) serve directly;
+# everything else falls through to Laravel (web routes).
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [QSA,L]
+# Never serve config, logs or data files
 <FilesMatch "(config\.php|.*\.log|.*\.sql|.*\.db)$">
   Require all denied
 </FilesMatch>
