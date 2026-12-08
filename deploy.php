@@ -19,8 +19,16 @@ if (is_file($zipFile)) {
 } else {
   echo "no zip (re-run mode)\n";
 }
-if (!is_file($app . '/composer.phar')) {
-  run('curl -sL -o ' . escapeshellarg($app . '/composer.phar') . ' https://getcomposer.org/download/latest-stable/composer.phar');
+$pharOk = static function () use ($app) {
+  if (!is_file($app . '/composer.phar')) return false;
+  $v = (string) shell_exec('php ' . escapeshellarg($app . '/composer.phar') . ' --version 2>&1');
+  return str_contains($v, 'Composer version');
+};
+if (!$pharOk()) {
+  for ($i = 1; $i <= 3 && !$pharOk(); $i++) {
+    run('curl -sL --retry 3 -o ' . escapeshellarg($app . '/composer.phar.dl') . ' https://getcomposer.org/download/latest-stable/composer.phar && mv ' . escapeshellarg($app . '/composer.phar.dl') . ' ' . escapeshellarg($app . '/composer.phar'));
+  }
+  echo $pharOk() ? "composer.phar ok\n" : "composer.phar STILL BROKEN\n";
 }
 if (!is_file($app . '/.env')) {
   $esc = static fn ($v) => '"' . str_replace(['"', '\\'], ['\\"', '\\\\'], (string) $v) . '"';
