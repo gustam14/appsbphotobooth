@@ -41,9 +41,16 @@ public partial class ReviewView : UserControl
     /// new photo keeps its slot in the sequence (BUG-005 lesson).</summary>
     private async Task Retake(int idx)
     {
-        var jpeg = await Services.Camera.CaptureAsync(CancellationToken.None);
-        await File.WriteAllBytesAsync(_session.CapturePaths[idx], jpeg);
-        Render();
+        try
+        {
+            var jpeg = await Services.Camera.CaptureAsync(CancellationToken.None);
+            await File.WriteAllBytesAsync(_session.CapturePaths[idx], jpeg);
+            Render();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Retake failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void Keep_Click(object sender, RoutedEventArgs e) => Done?.Invoke(_session);
