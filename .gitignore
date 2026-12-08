@@ -1,0 +1,14 @@
+# Secrets — NEVER commit. config.php lives only on the server.
+backend-php/private/config.php
+private/config.php
+*.env
+.env.*
+!.env.example
+# Local data / runtime
+backend/data/
+**/mail-outbox.log
+node_modules/
+# Build artifacts
+*.zip
+deploy-staging/
+.DS_Store

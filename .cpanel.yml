@@ -1,0 +1,18 @@
+---
+# cPanel Git Version Control deployment — runs on the server when you click
+# "Update from Remote" + "Deploy HEAD Commit" in cPanel > Git Version Control,
+# or automatically if you enable deployment on pull.
+# EDIT THE PATH: the document root of subdomain app.sbphotobooth.my.id.
+# Find it in cPanel > Subdomains (column "Document Root"). Common shapes:
+#   /home/USERNAME/public_html/app.sbphotobooth.my.id/
+#   /home/USERNAME/domains/sbphotobooth.my.id/public_html/app/
+# Replace USERNAME and the path below with the one cPanel shows.
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/USERNAME/public_html/app.sbphotobooth.my.id/
+    - /bin/mkdir -p $DEPLOYPATH
+    - /bin/cp -R backend-php/public/. $DEPLOYPATH
+    - /bin/cp app/index.html $DEPLOYPATH/index.html
+    # NOTE: private/config.php is NOT in git (secrets). It stays on the server,
+    # one level above DEPLOYPATH, uploaded once by hand. Schema import is manual
+    # via phpMyAdmin (replica/schema-mysql.sql) whenever the schema changes.
