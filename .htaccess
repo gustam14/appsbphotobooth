@@ -1,15 +1,21 @@
 # SB Photobooth on shared hosting (Apache / LiteSpeed).
-# The Laravel app lives in ../laravel; index.php is its front controller.
+# The React SPA lives at the site root (index.html + assets/); the Laravel
+# app lives in ../laravel and index.php is its front controller.
+DirectoryIndex index.html index.php
 RewriteEngine On
-# API, public galleries and webhooks go to Laravel
-RewriteRule ^api/v1/(.*)$ index.php [QSA,L]
-RewriteRule ^g/(.*)$ index.php [QSA,L]
-RewriteRule ^webhooks/(.*)$ index.php [QSA,L]
-# Existing static files (dashboard.html, health.php, cron.php, ...) serve directly;
-# everything else falls through to Laravel (web routes).
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(.*)$ index.php [QSA,L]
+# Legacy /app/* links (already-emailed reset/verify links, old bookmarks)
+# move to the root paths, query string preserved.
+RewriteRule ^app/(.*)$ /$1 [R=301,L,QSA]
+RewriteRule ^app/?$ / [R=301,L,QSA]
+# API, public galleries, Google OAuth, webhooks and legacy /dashboard
+# redirects go to Laravel.
+RewriteRule ^(api|g|auth|webhooks|dashboard)(/|$) index.php [QSA,L]
+# Existing static files (health.php, cron.php, prototype.html, assets/...)
+# serve directly; everything else is a React SPA route.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ index.html [L]
 # Never serve config, logs or data files
 <FilesMatch "(config\.php|.*\.log|.*\.sql|.*\.db)$">
   Require all denied
